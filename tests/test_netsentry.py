@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-from netsentry import cli, detectors, parser, report
+from netsentry import cli, detectors, explain, parser, report
 from netsentry.parser import Flow
 
 T0 = datetime(2026, 10, 1, 9, 0, tzinfo=timezone.utc)
@@ -122,6 +122,29 @@ class DetectorTests(unittest.TestCase):
         rows = [flow(i, src=f'192.0.2.{i + 1}', size=1000) for i in range(10)] + [flow(50, src='192.0.2.99', size=500_000_000)]
         self.assertEqual([f.source for f in detectors.large_transfers(rows)], ['192.0.2.99'])
         self.assertEqual(detectors.large_transfers(rows[:2]), [])
+
+    def test_large_transfer_counts_only_allowed_traffic(self):
+        rows = [flow(i, src=f'192.0.2.{i + 1}', size=1000) for i in range(10)]
+        rows += [flow(50, src='192.0.2.99', size=500_000_000, action='deny')]
+        self.assertEqual(detectors.large_transfers(rows), [])
+
+    def test_large_transfer_ignores_small_volume_outliers(self):
+        # A 9 MB source dwarfs 100-byte peers but stays under the 10 MB floor.
+        rows = [flow(i, src=f'192.0.2.{i + 1}', size=100) for i in range(10)] + [flow(50, src='192.0.2.99', size=9_000_000)]
+        self.assertEqual(detectors.large_transfers(rows), [])
+
+    def test_cleartext_http_is_low_severity_other_services_medium(self):
+        self.assertEqual(detectors.cleartext_services([flow(0, port=80)])[0].severity, 'low')
+        self.assertEqual(detectors.cleartext_services([flow(0, port=23)])[0].severity, 'medium')
+
+    def test_every_detector_kind_has_an_explanation(self):
+        # A finding kind missing from the table would crash the report with a KeyError.
+        flows, _, _ = parser.load_flows(SAMPLE)
+        kinds = {finding.kind for finding in detectors.run_all(flows)}
+        self.assertEqual(kinds, set(explain.EXPLANATIONS))
+        for entry in explain.EXPLANATIONS.values():
+            for part in entry:
+                self.assertTrue(part.strip())
 
 
     def test_admin_exposure_flags_many_distinct_sources(self):
