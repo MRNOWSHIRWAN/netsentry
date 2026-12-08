@@ -54,6 +54,11 @@ class DetectorTests(unittest.TestCase):
         self.assertEqual(evidence['first_seen'], T0.isoformat())
         self.assertEqual(evidence['last_seen'], (T0 + timedelta(seconds=9)).isoformat())
 
+    def test_auth_burst_evidence_lists_the_target_hosts(self):
+        fails = [flow(i, action='auth_fail', port=22, dst='192.0.2.9' if i % 2 else '192.0.2.10') for i in range(10)]
+        evidence = detectors.auth_bursts(fails)[0].evidence
+        self.assertEqual(evidence['targets'], ['192.0.2.10', '192.0.2.9'])
+
     def test_success_before_the_failures_does_not_escalate(self):
         rows = [flow(0, action='auth_ok', port=22)] + [flow(10 + i, action='auth_fail', port=22) for i in range(10)]
         self.assertEqual(detectors.auth_bursts(rows)[0].severity, 'medium')
@@ -63,6 +68,10 @@ class DetectorTests(unittest.TestCase):
         irregular = [flow(t, port=8443) for t in (0, 7, 100, 130, 400, 410, 900, 1500, 1520, 3000)]
         self.assertEqual(len(detectors.beaconing(regular)), 1)
         self.assertEqual(detectors.beaconing(irregular), [])
+
+    def test_beaconing_ignores_sub_five_second_intervals(self):
+        rapid = [flow(i * 2, port=8443) for i in range(10)]
+        self.assertEqual(detectors.beaconing(rapid), [])
 
     def test_beaconing_evidence_stamps_first_and_last_contact(self):
         regular = [flow(i * 60, port=8443) for i in range(10)]
@@ -224,6 +233,17 @@ class ParserTests(unittest.TestCase):
                     parser.load_flows(path)
             finally:
                 parser.MAX_ROWS = original
+
+    def test_input_size_limit_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, [self.HEADER] + ['2026-10-01T09:00:00Z,192.0.2.1,192.0.2.2,443,tcp,1,allow'] * 3)
+            original = parser.MAX_BYTES
+            parser.MAX_BYTES = 10
+            try:
+                with self.assertRaisesRegex(ValueError, 'input exceeds'):
+                    parser.load_flows(path)
+            finally:
+                parser.MAX_BYTES = original
 
     def test_common_export_variants_are_accepted(self):
         with tempfile.TemporaryDirectory() as folder:
