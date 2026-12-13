@@ -77,8 +77,15 @@ def load_flows(path):
         for index, row in enumerate(reader):
             if index >= MAX_ROWS:
                 raise ValueError(f'input exceeds {MAX_ROWS} rows; split it first')
+            values = {key: row.get(names[key]) for key in REQUIRED}
+            # A truncated line or an empty cell is not the same problem as a mistyped value;
+            # name it so an operator triaging skipped rows can tell them apart.
+            if any(value is None or not str(value).strip() for value in values.values()):
+                skipped += 1
+                reasons['missing value(s)'] += 1
+                continue
             try:
-                flows.append(parse_row({key: row[names[key]] for key in REQUIRED}))
+                flows.append(parse_row(values))
             except ValueError as exc:
                 skipped += 1
                 reasons[str(exc)] += 1

@@ -14,6 +14,7 @@ from netsentry.parser import Flow
 
 T0 = datetime(2026, 10, 1, 9, 0, tzinfo=timezone.utc)
 SAMPLE = Path(__file__).resolve().parent.parent / 'samples' / 'sample_flows.csv'
+SAMPLE_REPORT = SAMPLE.parent / 'sample_report.md'
 
 
 def flow(sec, src='192.0.2.1', dst='192.0.2.9', port=443, size=100, action='allow', proto='tcp'):
@@ -234,6 +235,19 @@ class ParserTests(unittest.TestCase):
             finally:
                 parser.MAX_ROWS = original
 
+    def test_truncated_and_empty_cells_are_named_as_missing_values(self):
+        # A short line or an empty cell is a different problem from a mistyped value.
+        with tempfile.TemporaryDirectory() as folder:
+            short = self.write(folder, [self.HEADER,
+                                        '2026-10-01T09:00:00Z,192.0.2.1,192.0.2.2,443,tcp,100,allow',
+                                        '2026-10-01T09:00:05Z,192.0.2.3'])
+            flows, skipped, reasons = parser.load_flows(short)
+            self.assertEqual((len(flows), skipped, reasons), (1, 1, {'missing value(s)': 1}))
+            blank = self.write(folder, [self.HEADER,
+                                        '2026-10-01T09:00:00Z,192.0.2.1,192.0.2.2,443,tcp,,allow'])
+            flows, skipped, reasons = parser.load_flows(blank)
+            self.assertEqual((flows, skipped, reasons), ([], 1, {'missing value(s)': 1}))
+
     def test_input_size_limit_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             path = self.write(folder, [self.HEADER] + ['2026-10-01T09:00:00Z,192.0.2.1,192.0.2.2,443,tcp,1,allow'] * 3)
@@ -272,6 +286,12 @@ class EndToEndTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(script)], capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr.decode('utf-8', errors='replace'))
         self.assertEqual(result.stdout, SAMPLE.read_bytes())
+
+    def test_sample_report_matches_the_renderer(self):
+        # The README links samples/sample_report.md as the example visitors read; keep it exact.
+        flows, skipped, reasons = parser.load_flows(SAMPLE)
+        text = report.to_markdown(flows, skipped, detectors.run_all(flows), reasons)
+        self.assertEqual(text, SAMPLE_REPORT.read_text())
 
     def test_sample_data_produces_each_expected_finding(self):
         flows, skipped, _ = parser.load_flows(SAMPLE)
