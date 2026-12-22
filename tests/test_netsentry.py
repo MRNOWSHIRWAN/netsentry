@@ -259,6 +259,16 @@ class ParserTests(unittest.TestCase):
             finally:
                 parser.MAX_BYTES = original
 
+    def test_since_accepts_an_offset_and_compares_instants(self):
+        # 09:00+05:30 is 03:30 UTC; a window opened at 09:00:10+05:30 keeps only the later row.
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, [self.HEADER,
+                '2026-10-01T09:00:00+05:30,192.0.2.1,192.0.2.9,23,tcp,100,allow',
+                '2026-10-01T09:00:30+05:30,192.0.2.1,192.0.2.9,22,tcp,100,allow'])
+            flows, _, _ = parser.load_flows(path)
+            since = parser.parse_time('2026-10-01T09:00:10+05:30')
+            self.assertEqual(len(parser.filter_by_time(flows, since)), 1)
+
     def test_common_export_variants_are_accepted(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'excel-export.csv'
@@ -286,6 +296,20 @@ class EndToEndTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(script)], capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr.decode('utf-8', errors='replace'))
         self.assertEqual(result.stdout, SAMPLE.read_bytes())
+
+    def test_offsets_are_normalized_to_utc_for_display(self):
+        # The report heading says UTC, so a row exported with +05:30 must not print its own offset.
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'f.csv'
+            path.write_text('\n'.join([
+                'timestamp,src_ip,dst_ip,dst_port,protocol,bytes_out,action',
+                '2026-10-01T09:00:00+05:30,192.0.2.1,192.0.2.9,23,tcp,100,allow',
+                '2026-10-01T09:00:30+05:30,192.0.2.1,192.0.2.9,22,tcp,100,allow']) + '\n')
+            flows, skipped, reasons = parser.load_flows(path)
+            self.assertEqual(flows[0].time.isoformat(), '2026-10-01T03:30:00+00:00')
+            text = report.to_markdown(flows, skipped, detectors.run_all(flows), reasons)
+            self.assertIn('Time range (UTC): 2026-10-01T03:30:00+00:00 to 2026-10-01T03:30:30+00:00', text)
+            self.assertNotIn('+05:30', text)
 
     def test_sample_report_matches_the_renderer(self):
         # The README links samples/sample_report.md as the example visitors read; keep it exact.
