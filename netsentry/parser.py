@@ -25,7 +25,10 @@ class Flow:
 
 def parse_time(text):
     value = datetime.fromisoformat(text.strip().replace('Z', '+00:00'))
-    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    # Every timestamp the tool shows is labelled UTC, so store it that way instead of
+    # keeping whatever offset the export used (a +05:30 row would otherwise print under a
+    # "(UTC)" heading).
+    return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 def parse_row(row):
