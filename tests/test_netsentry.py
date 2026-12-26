@@ -60,6 +60,14 @@ class DetectorTests(unittest.TestCase):
         evidence = detectors.auth_bursts(fails)[0].evidence
         self.assertEqual(evidence['targets'], ['192.0.2.10', '192.0.2.9'])
 
+    def test_auth_burst_stamps_when_the_success_came(self):
+        # "Review the account that succeeded" is only actionable with a time to look up.
+        fails = [flow(i, action='auth_fail', port=22) for i in range(10)]
+        evidence = detectors.auth_bursts(fails + [flow(20, action='auth_ok', port=22)])[0].evidence
+        self.assertTrue(evidence['success_followed'])
+        self.assertEqual(evidence['success_at'], (T0 + timedelta(seconds=20)).isoformat())
+        self.assertNotIn('success_at', detectors.auth_bursts(fails)[0].evidence)
+
     def test_success_before_the_failures_does_not_escalate(self):
         rows = [flow(0, action='auth_ok', port=22)] + [flow(10 + i, action='auth_fail', port=22) for i in range(10)]
         self.assertEqual(detectors.auth_bursts(rows)[0].severity, 'medium')
