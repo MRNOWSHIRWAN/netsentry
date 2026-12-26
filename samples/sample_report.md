@@ -12,7 +12,7 @@
 - **Why it matters:** Repeated failures suggest password guessing; a success after them may mean an account is compromised.
 - **Could be harmless if:** A user with an expired password or a broken script can cause the same pattern.
 - **Suggested next step:** Review the account that succeeded, force a password reset if unexplained, and enable lockout or MFA on that service.
-- **Evidence:** failures_in_window=12, success_followed=True, first_seen=2026-10-01T09:33:20+00:00, last_seen=2026-10-01T09:34:48+00:00, targets=['192.0.2.5']
+- **Evidence:** failures_in_window=12, success_followed=True, success_at=2026-10-01T09:35:10+00:00, first_seen=2026-10-01T09:33:20+00:00, last_seen=2026-10-01T09:34:48+00:00, targets=['192.0.2.5']
 
 ## 2. [HIGH] 203.0.113.50 probed 40 distinct tcp ports on 192.0.2.5 within 60s
 
