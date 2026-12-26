@@ -63,12 +63,15 @@ def auth_bursts(flows, min_failures=8, window_seconds=300):
                 best, best_start, best_end = end - start + 1, start, end
         if best >= min_failures:
             window_end = fails[best_end].time
-            success = any(f.action == 'auth_ok' and f.time >= window_end for f in items)
+            success = next((f for f in items if f.action == 'auth_ok' and f.time >= window_end), None)
             # Stamp the burst window so the report answers "when did this happen?" for the timeline.
-            evidence = {'failures_in_window': best, 'success_followed': success,
-                        'first_seen': fails[best_start].time.isoformat(),
-                        'last_seen': fails[best_end].time.isoformat(),
-                        'targets': sorted({f.dst for f in fails[best_start:best_end + 1]})}
+            evidence = {'failures_in_window': best, 'success_followed': success is not None}
+            if success is not None:
+                # "Review the account that succeeded" is only actionable if the reader can find it.
+                evidence['success_at'] = success.time.isoformat()
+            evidence.update({'first_seen': fails[best_start].time.isoformat(),
+                             'last_seen': fails[best_end].time.isoformat(),
+                             'targets': sorted({f.dst for f in fails[best_start:best_end + 1]})})
             findings.append(Finding('auth_burst', 'high' if success else 'medium', src,
                                     f'{src} had {best} failed logins in {window_seconds}s' +
                                     (' and then a successful login' if success else ''),
