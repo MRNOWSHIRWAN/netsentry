@@ -7,6 +7,32 @@ from .explain import explain
 NOTE = ('Heuristic findings from the supplied data only. They are leads to verify, not proof of an attack '
         'or of who is responsible. Use only data you are authorized to analyze.')
 
+# The cutoffs the detectors ship with. A test keeps these equal to the detector signatures, so the
+# line the report prints cannot drift from what actually ran.
+THRESHOLD_DEFAULTS = {
+    'port_scans': {'min_ports': 15, 'window_seconds': 60},
+    'auth_bursts': {'min_failures': 8, 'window_seconds': 300},
+    'beaconing': {'min_events': 8, 'max_jitter': 0.1},
+    'large_transfers': {'z_cutoff': 3.0, 'min_bytes': 10_000_000, 'min_sources': 4},
+    'admin_exposure': {'min_sources': 3},
+    'repeated_denies': {'min_denies': 10, 'window_seconds': 600},
+}
+
+
+def thresholds_text():
+    """One line naming the cutoffs in force, so an absence of findings is interpretable."""
+    d = THRESHOLD_DEFAULTS
+    return '; '.join([
+        f"port scan {d['port_scans']['min_ports']} ports in {d['port_scans']['window_seconds']}s",
+        f"failed logins {d['auth_bursts']['min_failures']} in {d['auth_bursts']['window_seconds']}s",
+        f"beaconing {d['beaconing']['min_events']} events at {d['beaconing']['max_jitter']:.0%} jitter or less",
+        (f"large transfer {d['large_transfers']['z_cutoff']:.1f} SD above the average and "
+         f"{d['large_transfers']['min_bytes'] // 1_000_000} MB, with "
+         f"{d['large_transfers']['min_sources']}+ sources"),
+        f"admin exposure {d['admin_exposure']['min_sources']}+ distinct sources",
+        f"repeated denies {d['repeated_denies']['min_denies']} in {d['repeated_denies']['window_seconds']}s",
+    ])
+
 
 def window_text(window):
     since, until = window
@@ -15,7 +41,7 @@ def window_text(window):
 
 
 def summary(flows, skipped, findings, reasons=None, window=None):
-    info = {'flows_analyzed': len(flows), 'rows_skipped': skipped,
+    info = {'flows_analyzed': len(flows), 'rows_skipped': skipped, 'thresholds': thresholds_text(),
             'time_range': [flows[0].time.isoformat(), flows[-1].time.isoformat()] if flows else None,
             'findings_by_severity': dict(Counter(f.severity for f in findings))}
     if reasons:
@@ -55,7 +81,8 @@ def to_markdown(flows, skipped, findings, reasons=None, window=None):
     if 'window' in info:
         lines.append(f"- Window applied: only flows {info['window']}")
     lines += [
-             '- Findings: ' + (', '.join(f'{n} {sev}' for sev, n in info['findings_by_severity'].items()) or 'none'), '']
+             '- Findings: ' + (', '.join(f'{n} {sev}' for sev, n in info['findings_by_severity'].items()) or 'none'),
+             f"- Thresholds: {info['thresholds']}", '']
     if not findings:
         lines.append('No suspicious patterns matched the current thresholds. That does not prove the data is clean.')
     for number, finding in enumerate(findings, 1):

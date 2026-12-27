@@ -1,4 +1,5 @@
 import csv
+import inspect
 import io
 import json
 from contextlib import redirect_stderr, redirect_stdout
@@ -318,6 +319,16 @@ class EndToEndTests(unittest.TestCase):
             text = report.to_markdown(flows, skipped, detectors.run_all(flows), reasons)
             self.assertIn('Time range (UTC): 2026-10-01T03:30:00+00:00 to 2026-10-01T03:30:30+00:00', text)
             self.assertNotIn('+05:30', text)
+
+    def test_report_thresholds_match_the_detector_defaults(self):
+        # The report prints these numbers, so they have to be the ones the detectors actually use.
+        for name, expected in report.THRESHOLD_DEFAULTS.items():
+            params = inspect.signature(getattr(detectors, name)).parameters
+            for key, value in expected.items():
+                if key == 'min_sources' and name == 'large_transfers':
+                    self.assertEqual(detectors.MIN_SOURCES, value)
+                else:
+                    self.assertEqual(params[key].default, value, f'{name}.{key}')
 
     def test_sample_report_matches_the_renderer(self):
         # The README links samples/sample_report.md as the example visitors read; keep it exact.
