@@ -5,6 +5,7 @@
 - Flows analyzed: **381** (rows skipped as invalid: 0)
 - Time range (UTC): 2026-10-01T09:00:05+00:00 to 2026-10-01T10:14:20+00:00
 - Findings: 2 high, 5 medium
+- Thresholds: port scan 15 ports in 60s; failed logins 8 in 300s; beaconing 8 events at 10% jitter or less; large transfer 3.0 SD above the average and 10 MB, with 4+ sources; admin exposure 3+ distinct sources; repeated denies 10 in 600s
 
 ## 1. [HIGH] 203.0.113.77 had 12 failed logins in 300s and then a successful login
 
