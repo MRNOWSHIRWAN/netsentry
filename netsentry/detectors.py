@@ -96,13 +96,17 @@ def cleartext_services(flows):
     return findings
 
 
+# A standard deviation needs a population to compare against; below this one host is always the outlier.
+MIN_SOURCES = 4
+
+
 def large_transfers(flows, z_cutoff=3.0, min_bytes=10_000_000):
     """Per-source outbound totals far above the typical source."""
     totals = defaultdict(int)
     for flow in flows:
         if flow.action == 'allow':
             totals[flow.src] += flow.bytes_out
-    if len(totals) < 4:
+    if len(totals) < MIN_SOURCES:
         return []
     values = list(totals.values())
     avg, spread = mean(values), pstdev(values)
