@@ -42,6 +42,13 @@ def main(argv=None):
         return 2
     if args.fail_on:
         rank = {'high': 0, 'medium': 1, 'low': 2}
-        if any(rank[f.severity] <= rank[args.fail_on] for f in findings):
+        tripped = [f for f in findings if rank[f.severity] <= rank[args.fail_on]]
+        if tripped:
+            # The exit code is what a pipeline sees; say in the log which findings caused it.
+            # stderr keeps stdout clean so the report can still be piped.
+            shown = '; '.join(f.summary for f in tripped[:3])
+            more = f'; +{len(tripped) - 3} more' if len(tripped) > 3 else ''
+            print(f'netsentry: {len(tripped)} finding(s) at {args.fail_on} or above: {shown}{more}',
+                  file=sys.stderr)
             return 1
     return 0

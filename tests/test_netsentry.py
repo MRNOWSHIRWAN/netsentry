@@ -406,6 +406,26 @@ class EndToEndTests(unittest.TestCase):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(cli.main([str(SAMPLE), '--since', 'not-a-date']), 2)
 
+    def test_fail_on_names_the_findings_that_tripped_it(self):
+        # In a pipeline the exit code is all the log shows, so say which findings caused it.
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / 'r.md'
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                self.assertEqual(cli.main([str(SAMPLE), '--output', str(out), '--fail-on', 'high']), 1)
+            self.assertIn('2 finding(s) at high or above', err.getvalue())
+            self.assertIn('failed logins', err.getvalue())
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                self.assertEqual(cli.main([str(SAMPLE), '--output', str(out), '--fail-on', 'low']), 1)
+            self.assertIn('7 finding(s) at low or above', err.getvalue())
+            self.assertIn('+4 more', err.getvalue())
+            # stdout stays clean so the report can still be piped to another tool.
+            stdout = io.StringIO()
+            with redirect_stdout(stdout), redirect_stderr(io.StringIO()):
+                self.assertEqual(cli.main([str(SAMPLE), '--fail-on', 'high']), 1)
+            self.assertTrue(stdout.getvalue().startswith('# NetSentry report'))
+
     def test_cli_exit_codes_and_output_protection(self):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder) / 'r.md'
