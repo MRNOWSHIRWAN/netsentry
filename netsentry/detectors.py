@@ -190,6 +190,16 @@ def admin_exposure(flows, min_sources=3):
     return findings
 
 
+def skipped_checks(flows):
+    """Checks that could not run on this data, with the reason.
+
+    Reporting them keeps "no findings" from implying that every check actually ran."""
+    allowed_sources = {flow.src for flow in flows if flow.action == 'allow'}
+    if len(allowed_sources) < MIN_SOURCES:
+        return [f'large transfer (needs {MIN_SOURCES}+ allowed sources, found {len(allowed_sources)})']
+    return []
+
+
 def run_all(flows):
     order = {'high': 0, 'medium': 1, 'low': 2}
     findings = (port_scans(flows) + auth_bursts(flows) + large_transfers(flows) + beaconing(flows)
