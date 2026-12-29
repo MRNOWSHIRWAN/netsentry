@@ -40,7 +40,7 @@ def window_text(window):
     return '; '.join(parts)
 
 
-def summary(flows, skipped, findings, reasons=None, window=None):
+def summary(flows, skipped, findings, reasons=None, window=None, skipped_checks=None):
     info = {'flows_analyzed': len(flows), 'rows_skipped': skipped, 'thresholds': thresholds_text(),
             'time_range': [flows[0].time.isoformat(), flows[-1].time.isoformat()] if flows else None,
             'findings_by_severity': dict(Counter(f.severity for f in findings))}
@@ -48,11 +48,14 @@ def summary(flows, skipped, findings, reasons=None, window=None):
         info['skip_reasons'] = dict(reasons)
     if window and (window[0] or window[1]):
         info['window'] = window_text(window)
+    if skipped_checks:
+        info['checks_skipped'] = list(skipped_checks)
     return info
 
 
-def to_json(flows, skipped, findings, reasons=None, window=None):
-    return json.dumps({'note': NOTE, 'summary': summary(flows, skipped, findings, reasons, window),
+def to_json(flows, skipped, findings, reasons=None, window=None, skipped_checks=None):
+    return json.dumps({'note': NOTE,
+                       'summary': summary(flows, skipped, findings, reasons, window, skipped_checks),
                        'findings': [{**vars(f), 'explanation': explain(f.kind)} for f in findings]}, indent=2)
 
 
@@ -69,8 +72,8 @@ def evidence_text(evidence):
     return ', '.join(parts)
 
 
-def to_markdown(flows, skipped, findings, reasons=None, window=None):
-    info = summary(flows, skipped, findings, reasons, window)
+def to_markdown(flows, skipped, findings, reasons=None, window=None, skipped_checks=None):
+    info = summary(flows, skipped, findings, reasons, window, skipped_checks)
     skipped_text = str(skipped)
     if reasons:
         skipped_text += ' (' + ', '.join(f'{reason}: {count}' for reason, count in sorted(reasons.items())) + ')'
@@ -83,6 +86,8 @@ def to_markdown(flows, skipped, findings, reasons=None, window=None):
     lines += [
              '- Findings: ' + (', '.join(f'{n} {sev}' for sev, n in info['findings_by_severity'].items()) or 'none'),
              f"- Thresholds: {info['thresholds']}", '']
+    if 'checks_skipped' in info:
+        lines.insert(len(lines) - 1, '- Checks skipped: ' + '; '.join(info['checks_skipped']))
     if not findings:
         lines.append('No suspicious patterns matched the current thresholds. That does not prove the data is clean.')
     for number, finding in enumerate(findings, 1):
