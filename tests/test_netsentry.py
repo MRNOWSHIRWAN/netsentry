@@ -320,6 +320,35 @@ class EndToEndTests(unittest.TestCase):
             self.assertIn('Time range (UTC): 2026-10-01T03:30:00+00:00 to 2026-10-01T03:30:30+00:00', text)
             self.assertNotIn('+05:30', text)
 
+    def test_report_says_when_a_check_could_not_run(self):
+        # Three allowed sources: the large-transfer check needs four, so "no findings" must not
+        # read as "every check ran and found nothing".
+        rows = [flow(0, src='192.0.2.1', size=900_000_000), flow(5, src='192.0.2.2'), flow(9, src='192.0.2.3')]
+        self.assertEqual(detectors.large_transfers(rows), [])
+        reason = ['large transfer (needs 4+ allowed sources, found 3)']
+        self.assertEqual(detectors.skipped_checks(rows), reason)
+        text = report.to_markdown(rows, 0, detectors.run_all(rows), None, None, reason)
+        self.assertIn('- Checks skipped: large transfer (needs 4+ allowed sources, found 3)', text)
+        data = json.loads(report.to_json(rows, 0, detectors.run_all(rows), None, None, reason))
+        self.assertEqual(data['summary']['checks_skipped'], reason)
+        # With enough sources the check runs, so nothing is reported as skipped.
+        wide = [flow(i, src=f'192.0.2.{i + 1}') for i in range(4)]
+        self.assertEqual(detectors.skipped_checks(wide), [])
+        self.assertNotIn('Checks skipped', report.to_markdown(wide, 0, detectors.run_all(wide)))
+
+    def test_cli_reports_a_check_it_could_not_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'f.csv'
+            path.write_text('\n'.join([
+                'timestamp,src_ip,dst_ip,dst_port,protocol,bytes_out,action',
+                '2026-10-01T09:00:00+00:00,192.0.2.1,198.51.100.9,443,tcp,900000000,allow',
+                '2026-10-01T09:00:05+00:00,192.0.2.2,198.51.100.9,443,tcp,1000,allow',
+                '2026-10-01T09:00:09+00:00,192.0.2.3,198.51.100.9,443,tcp,1000,allow']) + '\n')
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(cli.main([str(path)]), 0)
+            self.assertIn('Checks skipped: large transfer (needs 4+ allowed sources, found 3)', out.getvalue())
+
     def test_report_thresholds_match_the_detector_defaults(self):
         # The report prints these numbers, so they have to be the ones the detectors actually use.
         for name, expected in report.THRESHOLD_DEFAULTS.items():
