@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 from . import __version__
-from .detectors import run_all
+from .detectors import run_all, skipped_checks
 from .parser import filter_by_time, load_flows, parse_time
 from .report import to_json, to_markdown
 
@@ -27,8 +27,9 @@ def main(argv=None):
             raise ValueError('--since must not be after --until')
         flows = filter_by_time(flows, since, until)
         findings = run_all(flows)
+        not_run = skipped_checks(flows)
         window = (since, until) if (since or until) else None
-        text = (to_json if args.format == 'json' else to_markdown)(flows, skipped, findings, reasons, window)
+        text = (to_json if args.format == 'json' else to_markdown)(flows, skipped, findings, reasons, window, not_run)
         if args.output:
             if args.output.resolve() == args.input.resolve():
                 raise ValueError('output must differ from the input file')
