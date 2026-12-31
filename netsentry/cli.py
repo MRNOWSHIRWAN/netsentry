@@ -30,17 +30,24 @@ def main(argv=None):
         not_run = skipped_checks(flows)
         window = (since, until) if (since or until) else None
         text = (to_json if args.format == 'json' else to_markdown)(flows, skipped, findings, reasons, window, not_run)
-        if args.output:
-            if args.output.resolve() == args.input.resolve():
-                raise ValueError('output must differ from the input file')
-            args.output.write_text(text + '\n', encoding='utf-8')
-            detail = ' (' + ', '.join(f'{r}: {c}' for r, c in sorted(reasons.items())) + ')' if reasons else ''
-            print(f'Report saved to {args.output}: {len(findings)} finding(s), {skipped} row(s) skipped{detail}.')
-        else:
-            print(text)
     except (OSError, ValueError, UnicodeDecodeError) as exc:
         print(f'netsentry: cannot analyze input: {exc}', file=sys.stderr)
         return 2
+    if args.output:
+        if args.output.resolve() == args.input.resolve():
+            print('netsentry: output must differ from the input file', file=sys.stderr)
+            return 2
+        try:
+            args.output.write_text(text + '\n', encoding='utf-8')
+        except OSError as exc:
+            # The analysis worked; name the file that could not be written, or the reader goes
+            # looking for a problem in the flow data that is not there.
+            print(f'netsentry: cannot write report to {args.output}: {exc}', file=sys.stderr)
+            return 2
+        detail = ' (' + ', '.join(f'{r}: {c}' for r, c in sorted(reasons.items())) + ')' if reasons else ''
+        print(f'Report saved to {args.output}: {len(findings)} finding(s), {skipped} row(s) skipped{detail}.')
+    else:
+        print(text)
     if args.fail_on:
         rank = {'high': 0, 'medium': 1, 'low': 2}
         tripped = [f for f in findings if rank[f.severity] <= rank[args.fail_on]]
