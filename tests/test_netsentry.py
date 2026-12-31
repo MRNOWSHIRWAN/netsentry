@@ -468,6 +468,25 @@ class EndToEndTests(unittest.TestCase):
             self.assertIn('netsentry:', err.getvalue())
             self.assertGreater(SAMPLE.stat().st_size, 1000)  # the input was not overwritten
 
+    def test_cli_names_the_output_when_the_report_cannot_be_written(self):
+        # The analysis worked, so blaming the input sends the reader hunting for bad flow data.
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / 'missing-folder' / 'report.md'
+            stdout, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(stdout), redirect_stderr(err):
+                self.assertEqual(cli.main([str(SAMPLE), '--output', str(out)]), 2)
+            self.assertIn(f'netsentry: cannot write report to {out}', err.getvalue())
+            self.assertNotIn('cannot analyze input', err.getvalue())
+            self.assertEqual(stdout.getvalue(), '')
+            self.assertFalse(out.exists())
+            # A failed write stays a failure even when --fail-on would also have tripped.
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(cli.main([str(SAMPLE), '--output', str(out), '--fail-on', 'low']), 2)
+            # Input problems still name the input.
+            with redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(cli.main([str(Path(folder) / 'missing.csv')]), 2)
+            self.assertIn('cannot analyze input', err.getvalue())
+
 
 if __name__ == '__main__':
     unittest.main()
